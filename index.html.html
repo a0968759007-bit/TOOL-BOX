@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>全能文件與圖片工具箱</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- 函式庫 -->
+    <!-- HEIC 轉換 -->
+    <script src="https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js"></script>
+    <!-- PDF 操作 (合併、切割) -->
+    <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+    <!-- PDF 文字提取 (轉 Word 用) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap');
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #f8fafc;
+        }
+        .drag-active {
+            border-color: #3b82f6 !important;
+            background-color: #eff6ff !important;
+        }
+        .loader {
+            border: 3px solid #f3f3f3;
+            border-radius: 50%;
+            border-top: 3px solid #3b82f6;
+            width: 24px;
+            height: 24px;
+            -webkit-animation: spin 1s linear infinite;
+            animation: spin 1s linear infinite;
+            display: inline-block;
+            vertical-align: middle;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        /* 隱藏捲軸但可滾動 */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="min-h-screen text-gray-800 flex flex-col">
+
+    <!-- 頂部導覽列 -->
+    <header class="bg-white shadow-sm border-b border-gray-200 sticky top-0 z-40">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between py-4">
+                <div class="flex items-center gap-2 mb-4 md:mb-0">
+                    <div class="bg-blue-600 text-white p-2 rounded-lg">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"></path></svg>
+                    </div>
+                    <h1 class="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-600 to-indigo-600">
+                        全能工具箱
+                    </h1>
+                </div>
+                
+                <!-- 頁籤選單 -->
+                <nav class="flex space-x-1 overflow-x-auto no-scrollbar pb-1 md:pb-0" id="tabsMenu">
+                    <button data-target="tab-heic" class="tab-btn active whitespace-nowrap px-4 py-2 text-sm font-medium rounded-md bg-blue-50 text-blue-700 transition-colors">
+                        HEIC 轉檔 & AI
+                    </button>
+                    <button data-target="tab-pdf-merge" class="tab-btn whitespace-nowrap px-4 py-2 text-sm font-medium rounded-md text-gray-500 hover:text-gray-700 hover:bg-gray-100 transition-colors">
+                        PDF 合併
+                    </button>
+                    <button data-target="tab-pdf-split" class="tab-btn whitespace-nowrap px-4 py-2 text-sm font-medium rounded-md text-gray-500 hover:text-gray-700 hover:bg-gray-100 transition-colors">
+                        PDF 切割
+                    </button>
+                    <button data-target="tab-pdf-word" class="tab-btn whitespace-nowrap px-4 py-2 text-sm font-medium rounded-md text-gray-500 hover:text-gray-700 hover:bg-gray-100 transition-colors">
+                        PDF 轉 Word
+                    </button>
+                </nav>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主內容區 -->
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        
+        <!-- ==================== TAB 1: HEIC 轉檔與 AI ==================== -->
+        <section id="tab-heic" class="tab-content block animate-fade-in">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- 左側：上傳區 -->
+                <div class="bg-white rounded-2xl shadow-sm p-6 border border-gray-200 flex flex-col h-full">
+                    <h2 class="text-lg font-semibold mb-4 flex items-center">
+                        <svg class="w-5 h-5 mr-2 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+                        上傳 HEIC 圖片
+                    </h2>
+                    <div id="heicDropZone" class="flex-1 border-2 border-dashed border-gray-300 rounded-xl p-8 flex flex-col items-center justify-center text-center transition-colors hover:bg-gray-50 cursor-pointer min-h-[250px]">
+                        <svg class="w-10 h-10 text-gray-400 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                        <p class="text-gray-600 mb-1">點擊或拖曳檔案至此</p>
+                        <p class="text-xs text-gray-400">僅支援 .heic / .heif</p>
+                        <input type="file" id="heicInput" accept=".heic,.heif" class="hidden">
+                    </div>
+                    
+                    <div id="heicProcessing" class="hidden mt-6 flex-col items-center py-8">
+                        <div class="loader mb-3"></div>
+                        <p class="text-sm text-gray-500">正在本機轉檔，請稍候...</p>
+                    </div>
+
+                    <div id="heicResult" class="hidden mt-4 flex-col items-center">
+                        <img id="heicPreview" class="max-h-56 rounded-lg object-contain border border-gray-200 mb-4" src="" alt="預覽">
+                        <button id="heicDownloadBtn" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-2 px-4 rounded-lg transition-colors flex items-center justify-center">
+                            下載 JPG
+                        </button>
+                        <button id="heicResetBtn" class="mt-2 text-sm text-gray-500 hover:text-gray-700 underline">轉換另一張</button>
+                    </div>
+                </div>
+
+                <!-- 右側：AI 分析區 -->
+                <div class="bg-white rounded-2xl shadow-sm p-6 border border-gray-200 flex flex-col h-full">
+                    <h2 class="text-lg font-semibold mb-4 flex items-center">
+                        <svg class="w-5 h-5 mr-2 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                        AI 圖片分析
+                    </h2>
+                    
+                    <div id="aiEmpty" class="flex-1 flex flex-col items-center justify-center text-gray-400 py-12">
+                        <p class="text-sm">轉檔完成後自動分析</p>
+                    </div>
+
+                    <div id="aiLoading" class="hidden flex-col items-center justify-center flex-1 py-12">
+                        <div class="loader !border-indigo-200 !border-t-indigo-600 mb-3"></div>
+                        <p class="text-sm text-indigo-600 animate-pulse">Gemini 正在看圖片...</p>
+                    </div>
+
+                    <div id="aiContent" class="hidden flex-col space-y-4">
+                        <div class="bg-indigo-50/50 rounded-lg p-3 border border-indigo-100">
+                            <span class="text-xs text-gray-500 block mb-1">建議標題</span>
+                            <h3 id="aiTitle" class="font-medium text-gray-800"></h3>
+                        </div>
+                        <div class="bg-indigo-50/50 rounded-lg p-3 border border-indigo-100 flex-1">
+                            <span class="text-xs text-gray-500 block mb-1">內容描述</span>
+                            <p id="aiDesc" class="text-sm text-gray-700 leading-relaxed"></p>
+                        </div>
+                        <div>
+                            <span class="text-xs text-gray-500 block mb-2">自動標籤</span>
+                            <div id="aiTags" class="flex flex-wrap gap-1.5"></div>
+                        </div>
+                    </div>
+                    <div id="aiError" class="hidden mt-4 text-sm text-red-600 bg-red-50 p-3 rounded-lg"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== TAB 2: PDF 合併 ==================== -->
+        <section id="tab-pdf-merge" class="tab-content hidden animate-fade-in max-w-3xl mx-auto">
+            <div class="bg-white rounded-2xl shadow-sm p-6 border border-gray-200">
+                <div class="mb-6">
+                    <h2 class="text-xl font-bold text-gray-800">PDF 檔案合併</h2>
+                    <p class="text-sm text-gray-500 mt-1">將多個 PDF 檔案合併為單一檔案，完全在本機執行，安全無隱私外洩風險。</p>
+                </div>
+
+                <div id="mergeDropZone" class="border-2 border-dashed border-gray-300 rounded-xl p-8 flex flex-col items-center justify-center text-center hover:bg-gray-50 cursor-pointer transition-colors mb-6">
+                    <svg class="w-10 h-10 text-gray-400 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7v8a2 2 0 002 2h6M8 7V5a2 2 0 012-2h4.586a1 1 0 01.707.293l4.414 4.414a1 1 0 01.293.707V15a2 2 0 01-2 2h-2M8 7H6a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2v-2"></path></svg>
+                    <p class="text-gray-600">點擊選擇或拖曳多個 PDF 檔案至此</p>
+                    <input type="file" id="mergeInput" accept=".pdf" multiple class="hidden">
+                </div>
+
+                <!-- 檔案列表 -->
+                <div id="mergeFileListContainer" class="hidden mb-6">
+                    <h3 class="text-sm font-medium text-gray-700 mb-2">已選擇檔案 (順序即合併順序)：</h3>
+                    <ul id="mergeFileList" class="space-y-2 max-h-60 overflow-y-auto pr-2">
+                        <!-- 動態插入檔案列表 -->
+                    </ul>
+                </div>
+
+                <div class="flex gap-3">
+                    <button id="doMergeBtn" disabled class="flex-1 bg-green-600 hover:bg-green-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white py-3 rounded-lg font-medium transition-colors flex justify-center items-center">
+                        <span id="mergeBtnText">開始合併 PDF</span>
+                        <div id="mergeLoader" class="loader !w-5 !h-5 !border-2 hidden ml-2"></div>
+                    </button>
+                    <button id="clearMergeBtn" class="px-4 py-3 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition-colors hidden">
+                        清除
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== TAB 3: PDF 切割 ==================== -->
+        <section id="tab-pdf-split" class="tab-content hidden animate-fade-in max-w-3xl mx-auto">
+            <div class="bg-white rounded-2xl shadow-sm p-6 border border-gray-200">
+                <div class="mb-6">
+                    <h2 class="text-xl font-bold text-gray-800">PDF 檔案切割</h2>
+                    <p class="text-sm text-gray-500 mt-1">擷取 PDF 中您需要的頁面，另存為新的 PDF。</p>
+                </div>
+
+                <div id="splitDropZone" class="border-2 border-dashed border-gray-300 rounded-xl p-8 flex flex-col items-center justify-center text-center hover:bg-gray-50 cursor-pointer transition-colors mb-6">
+                    <svg class="w-10 h-10 text-gray-400 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.121 14.121L19 19m-7-7l7-7m-7 7l-2.879 2.879M12 12L9.121 9.121m0 5.758a3 3 0 10-4.243-4.243 3 3 0 004.243 4.243z"></path></svg>
+                    <p class="text-gray-600" id="splitFileNameDisplay">點擊選擇或拖曳單一個 PDF 檔案至此</p>
+                    <input type="file" id="splitInput" accept=".pdf" class="hidden">
+                </div>
+
+                <div id="splitOptions" class="hidden mb-6 bg-gray-50 p-4 rounded-lg border border-gray-100">
+                    <p class="text-sm text-gray-600 mb-2 font-medium">總頁數: <span id="splitTotalPages" class="font-bold text-blue-600">0</span> 頁</p>
+                    <label class="block text-sm text-gray-700 mb-1">請輸入要保留的頁碼範圍：</label>
+                    <input type="text" id="splitRangeInput" placeholder="例如：1, 3, 5-10" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <p class="text-xs text-gray-500 mt-1">支援單頁與範圍，以逗號分隔。</p>
+                </div>
+
+                <button id="doSplitBtn" disabled class="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white py-3 rounded-lg font-medium transition-colors flex justify-center items-center">
+                    <span id="splitBtnText">擷取並儲存</span>
+                    <div id="splitLoader" class="loader !w-5 !h-5 !border-2 hidden ml-2"></div>
+                </button>
+            </div>
+        </section>
+
+        <!-- ==================== TAB 4: PDF 轉 Word ==================== -->
+        <section id="tab-pdf-word" class="tab-content hidden animate-fade-in max-w-3xl mx-auto">
+            <div class="bg-white rounded-2xl shadow-sm p-6 border border-gray-200">
+                <div class="mb-6">
+                    <h2 class="text-xl font-bold text-gray-800">PDF 轉 Word (純文字擷取)</h2>
+                    <p class="text-sm text-gray-500 mt-1">前端處理限制：此工具會提取 PDF 中的「純文字」並生成 Word 檔，<strong class="text-amber-600">不會保留圖片與複雜的表格排版</strong>。適合用於快速複製大量文字內容。</p>
+                </div>
+
+                <div id="wordDropZone" class="border-2 border-dashed border-gray-300 rounded-xl p-8 flex flex-col items-center justify-center text-center hover:bg-gray-50 cursor-pointer transition-colors mb-6">
+                    <svg class="w-10 h-10 text-gray-400 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                    <p class="text-gray-600" id="wordFileNameDisplay">點擊選擇或拖曳單一個 PDF 檔案至此</p>
+                    <input type="file" id="wordInput" accept=".pdf" class="hidden">
+                </div>
+
+                <button id="doWordBtn" disabled class="w-full bg-indigo-600 hover:bg-indigo-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white py-3 rounded-lg font-medium transition-colors flex justify-center items-center">
+                    <span id="wordBtnText">轉換為 Word (.doc)</span>
+                    <div id="wordLoader" class="loader !w-5 !h-5 !border-2 hidden ml-2"></div>
+                </button>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- 提示訊息 Modal -->
+    <div id="toast" class="fixed bottom-5 left-1/2 transform -translate-x-1/2 bg-gray-800 text-white px-5 py-3 rounded-xl shadow-lg transition-all duration-300 opacity-0 pointer-events-none z-50 text-sm font-medium">
+        訊息提示
+    </div>
+
+    <script>
+        // 設定 PDF.js Worker (必須，用於解析 PDF 文字)
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+        // Gemini API 金鑰
+        const apiKey = "AIzaSyAQI6m42koIxOmjOSdHjUkTnprrNMWBSTg"; 
+
+        // 共通工具函數
+        const toastEl = document.getElementById('toast');
+        function showToast(msg, isError = false) {
+            toastEl.textContent = msg;
+            toastEl.style.backgroundColor = isError ? '#ef4444' : '#1f2937';
+            toastEl.classList.remove('opacity-0', 'translate-y-4');
+            setTimeout(() => {
+                toastEl.classList.add('opacity-0', 'translate-y-4');
+            }, 3000);
+        }
+
+        // 處理拖曳外觀
+        function setupDropZone(zoneId, inputId, callback) {
+            const zone = document.getElementById(zoneId);
+            const input = document.getElementById(inputId);
+            
+            zone.addEventListener('click', () => input.click());
+            zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('drag-active'); });
+            zone.addEventListener('dragleave', () => zone.classList.remove('drag-active'));
+            zone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                zone.classList.remove('drag-active');
+                if (e.dataTransfer.files.length) callback(e.dataTransfer.files);
+            });
+            input.addEventListener('change', (e) => {
+                if (e.target.files.length) callback(e.target.files);
+                // 重置 input，允許重複選同一個檔案
+                input.value = '';
+            });
+        }
+
+        // 檔案下載觸發器
+        function downloadBlob(blob, filename) {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        // ==========================================
+        // 頁籤切換邏輯
+        // ==========================================
+        const tabsMenu = document.getElementById('tabsMenu');
+        const tabBtns = document.querySelectorAll('.tab-btn');
+        const tabContents = document.querySelectorAll('.tab-content');
+
+        tabBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                // 更新按鈕樣式
+                tabBtns.forEach(b => {
+                    b.classList.remove('bg-blue-50', 'text-blue-700', 'active');
+                    b.classList.add('text-gray-500', 'hover:bg-gray-100');
+                });
+                btn.classList.remove('text-gray-500', 'hover:bg-gray-100');
+                btn.classList.add('bg-blue-50', 'text-blue-700', 'active');
+
+                // 切換內容區塊
+                const targetId = btn.getAttribute('data-target');
+                tabContents.forEach(content => {
+                    if (content.id === targetId) {
+                        content.classList.remove('hidden');
+                        content.classList.add('block');
+                    } else {
+                        content.classList.add('hidden');
+                        content.classList.remove('block');
+                    }
+                });
+            });
+        });
+
+        // ==========================================
+        // TAB 1: HEIC 轉檔與 AI 邏輯
+        // ==========================================
+        let currentJpgBlob = null;
+        let heicFileName = "";
+
+        setupDropZone('heicDropZone', 'heicInput', handleHeicFiles);
+
+        async function handleHeicFiles(files) {
+            const file = files[0];
+            const name = file.name.toLowerCase();
+            if (!name.endsWith('.heic') && !name.endsWith('.heif')) {
+                return showToast("請上傳 HEIC/HEIF 檔案", true);
+            }
+            heicFileName = file.name;
+            
+            // UI State
+            document.getElementById('heicDropZone').classList.add('hidden');
+            document.getElementById('heicProcessing').classList.remove('hidden');
+            document.getElementById('heicProcessing').classList.add('flex');
+            document.getElementById('heicResult').classList.add('hidden');
+            
+            document.getElementById('aiEmpty').classList.add('hidden');
+            document.getElementById('aiContent').classList.add('hidden');
+            document.getElementById('aiError').classList.add('hidden');
+
+            try {
+                // 轉檔
+                const jpgBlob = await heic2any({ blob: file, toType: "image/jpeg", quality: 0.8 });
+                currentJpgBlob = Array.isArray(jpgBlob) ? jpgBlob[0] : jpgBlob;
+
+                // 顯示預覽
+                document.getElementById('heicPreview').src = URL.createObjectURL(currentJpgBlob);
+                document.getElementById('heicProcessing').classList.add('hidden');
+                document.getElementById('heicProcessing').classList.remove('flex');
+                document.getElementById('heicResult').classList.remove('hidden');
+                document.getElementById('heicResult').classList.add('flex');
+                
+                showToast("圖片轉檔成功！");
+
+                // 觸發 AI
+                const reader = new FileReader();
+                reader.readAsDataURL(currentJpgBlob);
+                reader.onloadend = () => {
+                    const base64String = reader.result.split(',')[1];
+                    runAIAnalysis(base64String);
+                };
+            } catch (error) {
+                console.error(error);
+                document.getElementById('heicProcessing').classList.add('hidden');
+                document.getElementById('heicDropZone').classList.remove('hidden');
+                showToast("HEIC 轉檔失敗，可能檔案已損毀", true);
+            }
+        }
+
+        document.getElementById('heicDownloadBtn').addEventListener('click', () => {
+            if (currentJpgBlob) {
+                downloadBlob(currentJpgBlob, heicFileName.replace(/\.(heic|heif)$/i, '.jpg'));
+                showToast("開始下載！");
+            }
+        });
+
+        document.getElementById('heicResetBtn').addEventListener('click', () => {
+            document.getElementById('heicResult').classList.add('hidden');
+            document.getElementById('heicDropZone').classList.remove('hidden');
+            document.getElementById('aiContent').classList.add('hidden');
+            document.getElementById('aiEmpty').classList.remove('hidden');
+        });
+
+        async function runAIAnalysis(base64Image) {
+            const aiLoading = document.getElementById('aiLoading');
+            const aiContent = document.getElementById('aiContent');
+            const aiError = document.getElementById('aiError');
+
+            aiLoading.classList.remove('hidden');
+            aiLoading.classList.add('flex');
+
+            try {
+                const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+                const payload = {
+                    contents: [{
+                        role: "user",
+                        parts: [
+                            { text: "請分析圖片，繁體中文回答。給出標題、詳細描述、以及5-8個標籤。" },
+                            { inlineData: { mimeType: "image/jpeg", data: base64Image } }
+                        ]
+                    }],
+                    generationConfig: {
+                        responseMimeType: "application/json",
+                        responseSchema: {
+                            type: "OBJECT",
+                            properties: {
+                                title: { type: "STRING" },
+                                description: { type: "STRING" },
+                                tags: { type: "ARRAY", items: { type: "STRING" } }
+                            },
+                            required: ["title", "description", "tags"]
+                        }
+                    }
+                };
+
+                // 簡單重試機制
+                let res;
+                for(let i=0; i<3; i++) {
+                    res = await fetch(url, { method: 'POST', body: JSON.stringify(payload) });
+                    if(res.ok) break;
+                    await new Promise(r => setTimeout(r, 1500));
+                }
+
+                if (!res || !res.ok) throw new Error("API 無回應");
+                const data = await res.json();
+                const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+                const result = JSON.parse(text);
+
+                document.getElementById('aiTitle').textContent = result.title;
+                document.getElementById('aiDesc').textContent = result.description;
+                
+                const tagsDiv = document.getElementById('aiTags');
+                tagsDiv.innerHTML = '';
+                (result.tags || []).forEach(tag => {
+                    const s = document.createElement('span');
+                    s.className = "bg-indigo-100 text-indigo-700 text-xs px-2 py-0.5 rounded border border-indigo-200";
+                    s.textContent = `#${tag}`;
+                    tagsDiv.appendChild(s);
+                });
+
+                aiLoading.classList.add('hidden');
+                aiContent.classList.remove('hidden');
+                aiContent.classList.add('flex');
+            } catch (err) {
+                console.error(err);
+                aiLoading.classList.add('hidden');
+                aiError.classList.remove('hidden');
+                aiError.textContent = "AI 分析失敗。請確認 API Key 設定或稍後再試。";
+            }
+        }
+
+        // ==========================================
+        // TAB 2: PDF 合併邏輯
+        // ==========================================
+        let pdfFilesToMerge = [];
+        const mergeFileList = document.getElementById('mergeFileList');
+        const mergeFileListContainer = document.getElementById('mergeFileListContainer');
+        const doMergeBtn = document.getElementById('doMergeBtn');
+        const clearMergeBtn = document.getElementById('clearMergeBtn');
+
+        setupDropZone('mergeDropZone', 'mergeInput', (files) => {
+            Array.from(files).forEach(file => {
+                if (file.type === "application/pdf" || file.name.toLowerCase().endsWith('.pdf')) {
+                    pdfFilesToMerge.push(file);
+                }
+            });
+            updateMergeList();
+        });
+
+        function updateMergeList() {
+            mergeFileList.innerHTML = '';
+            if (pdfFilesToMerge.length > 0) {
+                mergeFileListContainer.classList.remove('hidden');
+                clearMergeBtn.classList.remove('hidden');
+                doMergeBtn.disabled = pdfFilesToMerge.length < 2; 
+                
+                pdfFilesToMerge.forEach((file, index) => {
+                    const li = document.createElement('li');
+                    li.className = "flex justify-between items-center bg-gray-50 p-2 rounded border border-gray-200 text-sm";
+                    li.innerHTML = `
+                        <span class="truncate pr-2">${index + 1}. ${file.name}</span>
+                        <button onclick="removeMergeFile(${index})" class="text-red-500 hover:text-red-700 p-1">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                        </button>
+                    `;
+                    mergeFileList.appendChild(li);
+                });
+            } else {
+                mergeFileListContainer.classList.add('hidden');
+                clearMergeBtn.classList.add('hidden');
+                doMergeBtn.disabled = true;
+            }
+        }
+
+        window.removeMergeFile = function(index) {
+            pdfFilesToMerge.splice(index, 1);
+            updateMergeList();
+        };
+
+        clearMergeBtn.addEventListener('click', () => {
+            pdfFilesToMerge = [];
+            updateMergeList();
+        });
+
+        doMergeBtn.addEventListener('click', async () => {
+            if (pdfFilesToMerge.length < 2) return;
+            
+            const btnText = document.getElementById('mergeBtnText');
+            const loader = document.getElementById('mergeLoader');
+            doMergeBtn.disabled = true;
+            btnText.textContent = "處理中...";
+            loader.classList.remove('hidden');
+
+            try {
+                const { PDFDocument } = PDFLib;
+                const mergedPdf = await PDFDocument.create();
+
+                for (const file of pdfFilesToMerge) {
+                    const arrayBuffer = await file.arrayBuffer();
+                    const pdfDoc = await PDFDocument.load(arrayBuffer);
+                    const copiedPages = await mergedPdf.copyPages(pdfDoc, pdfDoc.getPageIndices());
+                    copiedPages.forEach((page) => mergedPdf.addPage(page));
+                }
+
+                const pdfBytes = await mergedPdf.save();
+                const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+                downloadBlob(blob, `merged_${Date.now()}.pdf`);
+                showToast("PDF 合併成功！");
+            } catch (err) {
+                console.error(err);
+                showToast("合併失敗，可能有加密或損毀的檔案", true);
+            } finally {
+                doMergeBtn.disabled = false;
+                btnText.textContent = "開始合併 PDF";
+                loader.classList.add('hidden');
+            }
+        });
+
+        // ==========================================
+        // TAB 3: PDF 切割邏輯
+        // ==========================================
+        let fileToSplit = null;
+        let splitPdfDoc = null;
+        const doSplitBtn = document.getElementById('doSplitBtn');
+        const splitOptions = document.getElementById('splitOptions');
+
+        setupDropZone('splitDropZone', 'splitInput', async (files) => {
+            const file = files[0];
+            if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith('.pdf')) return showToast("請選擇 PDF 檔案", true);
+            
+            fileToSplit = file;
+            document.getElementById('splitFileNameDisplay').textContent = file.name;
+            
+            try {
+                const arrayBuffer = await file.arrayBuffer();
+                const { PDFDocument } = PDFLib;
+                splitPdfDoc = await PDFDocument.load(arrayBuffer);
+                
+                document.getElementById('splitTotalPages').textContent = splitPdfDoc.getPageCount();
+                splitOptions.classList.remove('hidden');
+                doSplitBtn.disabled = false;
+            } catch (e) {
+                showToast("無法讀取 PDF，可能受密碼保護", true);
+                splitOptions.classList.add('hidden');
+                doSplitBtn.disabled = true;
+            }
+        });
+
+        doSplitBtn.addEventListener('click', async () => {
+            const rangeStr = document.getElementById('splitRangeInput').value.trim();
+            if (!rangeStr) return showToast("請輸入頁碼範圍", true);
+
+            const totalPages = splitPdfDoc.getPageCount();
+            const pagesToKeep = new Set();
+            
+            // 解析範圍字串 (如 1, 3, 5-8)
+            const parts = rangeStr.split(',');
+            for (let part of parts) {
+                part = part.trim();
+                if (part.includes('-')) {
+                    let [start, end] = part.split('-').map(Number);
+                    if (start > 0 && end > 0 && start <= end && start <= totalPages) {
+                        for (let i = start; i <= Math.min(end, totalPages); i++) {
+                            pagesToKeep.add(i - 1); // PDFLib is 0-indexed
+                        }
+                    }
+                } else {
+                    let num = Number(part);
+                    if (num > 0 && num <= totalPages) {
+                        pagesToKeep.add(num - 1);
+                    }
+                }
+            }
+
+            const pageIndices = Array.from(pagesToKeep).sort((a, b) => a - b);
+            if (pageIndices.length === 0) return showToast("無效的頁碼範圍", true);
+
+            const btnText = document.getElementById('splitBtnText');
+            const loader = document.getElementById('splitLoader');
+            doSplitBtn.disabled = true;
+            btnText.textContent = "處理中...";
+            loader.classList.remove('hidden');
+
+            try {
+                const { PDFDocument } = PDFLib;
+                const newPdf = await PDFDocument.create();
+                const copiedPages = await newPdf.copyPages(splitPdfDoc, pageIndices);
+                copiedPages.forEach(page => newPdf.addPage(page));
+
+                const pdfBytes = await newPdf.save();
+                const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+                downloadBlob(blob, `split_${fileToSplit.name}`);
+                showToast("擷取成功！");
+            } catch (err) {
+                console.error(err);
+                showToast("切割失敗", true);
+            } finally {
+                doSplitBtn.disabled = false;
+                btnText.textContent = "擷取並儲存";
+                loader.classList.add('hidden');
+            }
+        });
+
+        // ==========================================
+        // TAB 4: PDF 轉 Word (文字提取) 邏輯
+        // ==========================================
+        let fileToWord = null;
+        const doWordBtn = document.getElementById('doWordBtn');
+
+        setupDropZone('wordDropZone', 'wordInput', (files) => {
+            const file = files[0];
+            if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith('.pdf')) return showToast("請選擇 PDF 檔案", true);
+            
+            fileToWord = file;
+            document.getElementById('wordFileNameDisplay').textContent = file.name;
+            doWordBtn.disabled = false;
+        });
+
+        doWordBtn.addEventListener('click', async () => {
+            if (!fileToWord) return;
+
+            const btnText = document.getElementById('wordBtnText');
+            const loader = document.getElementById('wordLoader');
+            doWordBtn.disabled = true;
+            btnText.textContent = "文字提取中...";
+            loader.classList.remove('hidden');
+
+            try {
+                const arrayBuffer = await fileToWord.arrayBuffer();
+                const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+                let fullTextHTML = "";
+
+                for (let i = 1; i <= pdf.numPages; i++) {
+                    const page = await pdf.getPage(i);
+                    const textContent = await page.getTextContent();
+                    
+                    // 簡單的段落組合邏輯
+                    let pageText = "";
+                    let lastY = -1;
+                    
+                    textContent.items.forEach(item => {
+                        // 如果 Y 軸差距過大，視為換行
+                        if (lastY !== -1 && Math.abs(lastY - item.transform[5]) > Number(item.transform[0])) {
+                            pageText += "<br>";
+                        }
+                        pageText += item.str;
+                        lastY = item.transform[5];
+                    });
+                    
+                    fullTextHTML += `<p>${pageText}</p><br><hr><br>`;
+                }
+
+                if (fullTextHTML.trim() === "") {
+                    throw new Error("未能提取出文字，可能是純圖片掃描檔。");
+                }
+
+                // 產生一個 Word 可讀的 HTML 格式
+                const docHtml = `
+                    <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
+                    <head><meta charset='utf-8'><title>Exported Doc</title></head>
+                    <body>${fullTextHTML}</body>
+                    </html>
+                `;
+
+                const blob = new Blob(['\ufeff', docHtml], { type: 'application/msword' });
+                const newName = fileToWord.name.replace(/\.pdf$/i, '.doc');
+                downloadBlob(blob, newName);
+                showToast("Word 檔案生成成功！");
+
+            } catch (err) {
+                console.error(err);
+                showToast(err.message || "轉換失敗，無法提取文字", true);
+            } finally {
+                doWordBtn.disabled = false;
+                btnText.textContent = "轉換為 Word (.doc)";
+                loader.classList.add('hidden');
+            }
+        });
+
+    </script>
+</body>
+</html>
